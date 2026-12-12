@@ -61,18 +61,35 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: UniXNU/uefi-sheng
-          ref: 4e782bdcb040f3e5b1754b7f11f28a75e1a98871
+          ref: e0dcc1144a02979a356271fa620bddb945475460
           path: uefi-sheng
           submodules: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
+      - name: Validate sheng UEFI mappings including a synthetic 24 GiB case
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess, sys
+          src = Path('uefi-sheng/Platforms/Xiaomi/shengPkg/Library/MemoryMapLib/Test/test_memory_map.py')
+          test = src.read_text()
+          case = test[test.index('        # Case 8: 16 GiB'):test.index("        print(f'PASS: ShengPrepareMemoryMap")]
+          extra = case.replace('16g', '24g').replace('16 GiB', '24 GiB').replace('ddr_size=16', 'ddr_size=24').replace('0x340000000', '0x540000000').replace('0xC00000000', '0xE00000000')
+          assert all(x in extra for x in ('ddr_size=24', '0x540000000', '0xE00000000', 'assert high_24g'))
+          probe = src.with_name('test_sheng_expanded.py')
+          probe.write_text(test.replace(case, case + extra))
+          try:
+              subprocess.run([sys.executable, str(probe)], check=True)
+          finally:
+              probe.unlink()
+          PY
       - name: Restore build inputs
         id: build-cache
         uses: actions/cache/restore@v4
         with:
-          key: sheng-macos27-nooutline-v1-${{ runner.os }}-${{ github.run_id }}
-          restore-keys: sheng-macos27-nooutline-v1-${{ runner.os }}-
+          key: sheng-macos27-dynamic-v1-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: sheng-macos27-dynamic-v1-${{ runner.os }}-
           path: |
             UniXNU/out/feeds
             UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/tree/.cache/gpu-reference
@@ -237,7 +254,7 @@ jobs:
         if: always() && steps.build-images.outcome == 'success' && steps.build-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
-          key: sheng-macos27-nooutline-v1-${{ runner.os }}-${{ github.run_id }}
+          key: sheng-macos27-dynamic-v1-${{ runner.os }}-${{ github.run_id }}
           path: |
             UniXNU/out/feeds
             UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/tree/.cache/gpu-reference
