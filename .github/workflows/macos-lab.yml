@@ -178,19 +178,19 @@ jobs:
       - name: Check LLVM outliner option before fetching OS images
         run: |
           printf 'pub fn smoke() -> u32 { 42 }\n' | rustc +1.98.0 - --crate-type lib --emit=obj -o "$RUNNER_TEMP/llvm-check.o" -Cllvm-args=-enable-machine-outliner=never
-      - name: Keep panic text and frames within the existing padding
+      - name: Omit optional panic display that exceeds XNU padding
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import hashlib
-          src = Path('UniXNU/scripts/xnu-panic-screen.c')
-          if hashlib.sha256(src.read_bytes()).hexdigest() != '54b950a7d83c30f7720d30551c6d5f10cea5e40dcccc5adb2b4c70a98240a68b':
-              raise SystemExit('Review changed panic screen source before trimming statistics')
-          lines = src.read_text().splitlines(keepends=True)
-          stats = [line for line in lines if line.strip().startswith('hex (&g,') and ('PAGE_TOTAL' in line or 'PAGE_FREE' in line)]
-          if len(stats) != 2:
-              raise SystemExit('Unexpected panic screen statistics')
-          src.write_text(''.join(line for line in lines if line not in stats))
+          import tomllib
+          board = Path('device/board.toml')
+          src = board.read_text()
+          key = '"panic_screen" = true'
+          if src.count(key) != 1:
+              raise SystemExit('Review changed panic display setting')
+          updated = src.replace(key, '"panic_screen" = false')
+          tomllib.loads(updated)
+          board.write_text(updated)
           PY
       - name: Prepare installation
         working-directory: UniXNU
