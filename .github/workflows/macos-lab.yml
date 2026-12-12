@@ -142,6 +142,23 @@ jobs:
             UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/tree/.cache/xnu-work
             UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/tree/.cache/fakeroot
             UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/tree/build/xnu
+      - name: Pin fresh Wi-Fi dependency clones to locked revisions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          script = Path('device/drivers/Ath12kWifi/tools/fetch-sources.py')
+          code = script.read_text()
+          marker = '    revision = git(directory, "rev-parse", "HEAD")'
+          if code.count(marker) != 1 or 'if not directory.exists():' not in code.split(marker)[0]:
+              raise SystemExit('Unexpected Wi-Fi fetch helper layout')
+          pin = '''        if git(directory, "rev-parse", "HEAD") != source["commit"]:
+                      subprocess.run(["git", "-C", str(directory), "fetch", "--depth=1", "--filter=blob:none", "origin", source["commit"]], check=True)
+                      subprocess.run(["git", "-C", str(directory), "checkout", "--detach", source["commit"]], check=True)
+          '''
+          updated = code.replace(marker, pin + marker)
+          compile(updated, str(script), 'exec')
+          script.write_text(updated)
+          PY
       - name: Prepare installation
         working-directory: UniXNU
         run: |
