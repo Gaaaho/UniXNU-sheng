@@ -71,8 +71,8 @@ jobs:
         id: build-cache
         uses: actions/cache/restore@v4
         with:
-          key: sheng-macos27-build-v1-${{ runner.os }}-${{ github.run_id }}
-          restore-keys: sheng-macos27-build-v1-${{ runner.os }}-
+          key: sheng-macos27-nooutline-v1-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: sheng-macos27-nooutline-v1-${{ runner.os }}-
           path: |
             UniXNU/out/feeds
             UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/tree/.cache/gpu-reference
@@ -80,7 +80,6 @@ jobs:
             UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/tree/build/adreno-metal-bridge
             UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/tree/build/m2v-target
             UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/tree/build/mesa-tu-macos27
-            UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/runtime/data.dbr
             device/drivers/Ath12kWifi/deps
             device/.cache/firmware
       - name: Refresh pinned translator checkout
@@ -159,6 +158,9 @@ jobs:
           compile(updated, str(script), 'exec')
           script.write_text(updated)
           PY
+      - name: Check LLVM outliner option before fetching OS images
+        run: |
+          printf 'pub fn smoke() -> u32 { 42 }\n' | rustc +1.98.0 - --crate-type lib --emit=obj -o "$RUNNER_TEMP/llvm-check.o" -Cllvm-args=-enable-machine-outliner=never
       - name: Prepare installation
         working-directory: UniXNU
         run: |
@@ -171,6 +173,9 @@ jobs:
           fi
       - name: Build images
         id: build-images
+        env:
+          # Avoid OUTLINED_FUNCTION tail branches without relaxing PAC verification.
+          CARGO_TARGET_ARM64E_APPLE_DARWIN_RUSTFLAGS: '-Cllvm-args=-enable-machine-outliner=never'
         working-directory: device
         run: scripts/package.sh --os macos-27 --uefi ../uefi-sheng
       - name: Publish shader inventory
@@ -232,7 +237,7 @@ jobs:
         if: always() && steps.build-images.outcome == 'success' && steps.build-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
-          key: sheng-macos27-build-v1-${{ runner.os }}-${{ github.run_id }}
+          key: sheng-macos27-nooutline-v1-${{ runner.os }}-${{ github.run_id }}
           path: |
             UniXNU/out/feeds
             UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/tree/.cache/gpu-reference
@@ -240,7 +245,6 @@ jobs:
             UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/tree/build/adreno-metal-bridge
             UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/tree/build/m2v-target
             UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/tree/build/mesa-tu-macos27
-            UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/runtime/data.dbr
             device/drivers/Ath12kWifi/deps
             device/.cache/firmware
       - name: Save kernel compile records
