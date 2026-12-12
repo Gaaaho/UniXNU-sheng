@@ -36,7 +36,7 @@ jobs:
     with:
       cache_key: ${{ inputs.kernel_cache_key }}
   images:
-    if: ${{ !inputs.export_build_inputs && (github.event_name != 'push' || github.event.created) }}
+    if: ${{ !inputs.export_build_inputs }}
     runs-on: macos-26
     timeout-minutes: 360
     env:
@@ -67,6 +67,30 @@ jobs:
           pin_driver ShengUfs c0da442d4ff7fe8c10075dc9b9f802ec8eaf99f9
           pin_driver QcaBluetooth 745fa8722f8c65e7f63bdd84e4158e7d58d7bfcd
           git submodule status > ../driver-pins.txt
+      - name: Match AWDL country lookup to the merged Ath12k ABI and WifiNet
+        working-directory: device
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path('package/WifiAwdl.cpp')
+          src = p.read_text()
+          abi = Path('drivers/Ath12kWifi/include/nw_abi.h').read_text()
+          if 'nw_wifi_country_get' not in abi:
+              start = src.index('  if (best == -200) {', src.index('void opsCountryGet('))
+              end = src.index('\n}\nvoid opsSleepQuiesce(', start)
+              assert src[start:end].count('nw_wifi_country_get(fw);') == 1
+              assert 'nw_wifi_bss_get(' in src[src.index('void opsCountryGet('):start]
+              src = src[:start] + '  // Without a Country IE retain XX as in WifiNet.cpp.' + src[end:]
+              src = src.replace(', falling back to nw_wifi_country_get()', '')
+              p.write_text(src)
+          calls = set(re.findall(r'\b(nw_wifi_\w+)\(', src))
+          missing = sorted(f for f in calls if f not in abi)
+          if missing:
+              raise SystemExit('Missing AWDL declarations: ' + str(missing))
+          print('AWDL interface names checked:', sorted(calls))
+          PY
+          git diff --check -- package/WifiAwdl.cpp
       - name: Check out core sources
         uses: actions/checkout@v4
         with:
