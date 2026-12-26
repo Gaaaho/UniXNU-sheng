@@ -7,7 +7,7 @@ name: package
 
 on:
   push:
-    branches: [dual/release-v1-linux90]
+    branches: [dual/release-v1-intel90]
   workflow_dispatch:
     inputs:
       os:
@@ -59,7 +59,7 @@ concurrency:
 
 jobs:
   package:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 360
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
@@ -176,7 +176,29 @@ jobs:
       - name: tools
         timeout-minutes: 20
         run: |
-          brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup blacktop/tap/ipsw unifdef zstd openssl@3 glslang
+          set -euo pipefail
+          # Intel bottles were retired upstream. Use a fixed official core snapshot.
+          export HOMEBREW_NO_INSTALL_FROM_API=1 HOMEBREW_NO_INSTALL_UPGRADE=1
+          export HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+          core="$(brew --repository)/Library/Taps/homebrew/homebrew-core"
+          pin=ff7e1e18e9f052ef6ef0a199779bbaf01c4d619d
+          if [ ! -d "$core/.git" ]; then
+            git init -q "$core"
+            git -C "$core" remote add origin https://github.com/Homebrew/homebrew-core.git
+          fi
+          git -C "$core" fetch -q --depth=1 https://github.com/Homebrew/homebrew-core.git "$pin"
+          git -C "$core" checkout -q --detach "$pin"
+          test "$(git -C "$core" rev-parse HEAD)" = "$pin"
+          brew install --force-bottle dtc llvm lld mtools bison unifdef glslang
+          bin="$RUNNER_TEMP/ipsw-bin"
+          mkdir -p "$bin"
+          curl -fsSL --retry 3 https://github.com/blacktop/ipsw/releases/download/v3.1.763/ipsw_3.1.763_macOS_x86_64.tar.gz -o "$bin/ipsw.tar.gz"
+          echo "2d5f28e30846598c8ef9b1a222e3403b98da8b3154f274d4f39a0a18fbec3dae  $bin/ipsw.tar.gz" | shasum -a 256 -c -
+          tar xzf "$bin/ipsw.tar.gz" -C "$bin" ipsw
+          export PATH="$bin:$PATH"
+          echo "$bin" >> "$GITHUB_PATH"
+          ipsw version
+          for t in cmake ninja pkgconf rustup zstd; do command -v "$t"; done
           LLVM_PREFIX=$(brew --prefix llvm)
           LLD_PREFIX=$(brew --prefix lld)
           BISON_PREFIX=$(brew --prefix bison)
