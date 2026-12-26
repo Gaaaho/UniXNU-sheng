@@ -7,7 +7,7 @@ name: package
 
 on:
   push:
-    branches: [dual/release-v1-intel90]
+    branches: [dual/release-v1-24gb]
   workflow_dispatch:
     inputs:
       os:
@@ -23,8 +23,8 @@ on:
       ram:
         description: "UEFI RAM memory-map target (all builds boot-8gb.img, boot-12gb.img and boot-16gb.img)"
         type: choice
-        options: ["all", "8gb", "12gb", "16gb"]
-        default: "all"
+        options: ["24gb", "all", "8gb", "12gb", "16gb"]
+        default: "24gb"
       unixnu_ref:
         description: "UniXNU core ref (empty: match this branch if it exists on UniXNU/UniXNU, else main)"
         type: string
@@ -143,6 +143,13 @@ jobs:
           ref: f8cd5789f33614fabee0901fbb512b050efbaa58
           path: uefi-sheng
           submodules: false
+
+      - name: Apply experimental 24 GiB firmware and loader
+        run: |
+          set -eu
+          test "$(git -C UniXNU/drivers/DarwinBoot rev-parse HEAD)" = 28bf7aead2e1aa5db8433c58db5d3c9bad8bc71d
+          git -C uefi-sheng apply "$PWD/device/scripts/ram24-uefi.patch"
+          git -C UniXNU/drivers/DarwinBoot apply "$PWD/device/scripts/ram24-loader.patch"
 
       - name: Require release core and linux-only storage
         working-directory: device/drivers/ShengUfs
@@ -322,7 +329,7 @@ jobs:
           INIT_DATA: ${{ github.event_name == 'push' || inputs.init_data }}
           OS_PROFILE: ${{ inputs.os || 'macos' }}
           PAGE_SIZE: ${{ steps.refs.outputs.effective_page }}
-          RAM_TARGET: ${{ inputs.ram || 'all' }}
+          RAM_TARGET: ${{ inputs.ram || '24gb' }}
           USES_SEED: ${{ steps.refs.outputs.uses_seed }}
         run: |
           if [ -z "$UNIXNU_LAB_PASSWORD" ]; then

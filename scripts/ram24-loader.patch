@@ -1,0 +1,33 @@
+--- a/DarwinBootPkg/Driver/DarwinBoot.c
++++ b/DarwinBootPkg/Driver/DarwinBoot.c
+@@ -648,6 +648,11 @@
+     if (Candidate == 0) { Status = EFI_OUT_OF_RESOURCES; break; }
+     SkipUsable = Usable;
+     SkipAddress = Candidate;
++    // Reject shifted expanded spans before allocation; allow the normal fallback.
++    if (WindowSize > 0x400000000ULL &&
++        (Candidate < 0x8C0000000ULL || Candidate > 0xDFCBFC000ULL - WindowSize)) {
++      continue;
++    }
+     Status = gBS->AllocatePages (AllocateAddress, EfiLoaderCode, EFI_SIZE_TO_PAGES (HeadSize), &Candidate);
+     if (!EFI_ERROR (Status)) { *Address = Candidate; break; }
+   }
+@@ -1188,7 +1193,7 @@
+                     AutoStride,
+                     BLOCK_SIZE,
+                     0x10000000ULL,
+-                    0x400000000ULL,
++                    0x53a000000ULL,
+                     ConfigWindowSize,
+                     &HighMin,
+                     &HighMax,
+--- a/DarwinBootPkg/Driver/WindowSize.h
++++ b/DarwinBootPkg/Driver/WindowSize.h
+@@ -4,6 +4,6 @@
+ // Allocation still requires one real conventional-memory run. This is a
+ // parser bound, never a declaration of available RAM or an allocation fallback.
+ static inline int DarwinWindowSizeValid(unsigned long long size) {
+-  return size >= 0x10000000ULL && size <= 0x400000000ULL && !(size & 0x1fffffULL);
++  return size >= 0x10000000ULL && size <= 0x53a000000ULL && !(size & 0x1fffffULL);
+ }
+ #endif
