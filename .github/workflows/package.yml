@@ -38,7 +38,7 @@ on:
         type: string
         default: ""
       unique_chip_id:
-        description: "Optional 8-hex-digit platform seed (empty: secret UNIXNU_UNIQUE_CHIP_ID, else default 00000001)"
+        description: "Optional 8-hex-digit platform seed (empty: default 00000001)"
         type: string
         default: ""
       data_seed_url:
@@ -246,12 +246,12 @@ jobs:
         id: seed-key
         env:
           INPUT_SEED: ${{ inputs.unique_chip_id }}
-          SECRET_SEED: ${{ secrets.UNIXNU_UNIQUE_CHIP_ID }}
+          SECRET_SEED: ''
           INPUT_DATA_GIB: ${{ inputs.data_size_gib || '90' }}
         run: |
           SEED="${INPUT_SEED:-${SECRET_SEED:-00000001}}"
           if ! [[ "$SEED" =~ ^[0-9a-fA-F]{8}$ ]]; then
-            echo "unique_chip_id / UNIXNU_UNIQUE_CHIP_ID must be 8 hex digits, got '$SEED'" >&2
+            echo "unique_chip_id / UNIXNU_UNIQUE_CHIP_ID must be 8 hex digits" >&2
             exit 1
           fi
           if [ -n "$INPUT_DATA_GIB" ] && ! [[ "$INPUT_DATA_GIB" =~ ^[1-9][0-9]*$ ]]; then
@@ -266,7 +266,7 @@ jobs:
           seed = sys.argv[1].lower()
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               out.write('seed=' + seed + '\n')
-              out.write('key=data-seed-v3-' + hashlib.sha256(seed.encode()).hexdigest()[:16] + '\n')
+              out.write('key=linux90-release-v1-' + hashlib.sha256(seed.encode()).hexdigest()[:16] + '\n')
           PY
 
       - uses: actions/cache@v4
